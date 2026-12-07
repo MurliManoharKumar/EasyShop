@@ -99,3 +99,8 @@ alb-trust-policy.json
 
 #Sonar scanner
 .scannerwork/
+
+# DevSecOps local secrets
+.env.local
+.env.k8s
+kubernetes/05-secrets.yaml
