@@ -1,10 +1,17 @@
-import { NextRequest } from 'next/server';
-import { jwtVerify, SignJWT } from 'jose';
-import { cookies } from 'next/headers';
+﻿import { NextRequest } from "next/server";
+import { jwtVerify, SignJWT } from "jose";
 
-const JWT_SECRET = new TextEncoder().encode(
-  process.env.JWT_SECRET || 'your-jwt-secret-key'
-);
+// Resolve the secret at runtime so Docker's build stage does not
+// require production secrets. Fail closed if it is missing.
+const getJwtSecret = (): Uint8Array => {
+  const secret = process.env.JWT_SECRET;
+
+  if (!secret) {
+    throw new Error("JWT_SECRET is not configured");
+  }
+
+  return new TextEncoder().encode(secret);
+};
 
 export interface JWTPayload {
   userId: string;
@@ -12,99 +19,101 @@ export interface JWTPayload {
   [key: string]: string;
 }
 
-export const generateToken = async (payload: JWTPayload): Promise<string> => {
+export const generateToken = async (
+  payload: JWTPayload
+): Promise<string> => {
   try {
-    const token = await new SignJWT(payload)
-      .setProtectedHeader({ alg: 'HS256' })
-      .setExpirationTime('30d')
-      .sign(JWT_SECRET);
-    
-    return token;
+    return await new SignJWT(payload)
+      .setProtectedHeader({ alg: "HS256" })
+      .setExpirationTime("30d")
+      .sign(getJwtSecret());
   } catch (error) {
-    console.error('Error generating token:', error);
+    console.error("Error generating authentication token.");
     throw error;
   }
 };
 
-export const verifyToken = async (token: string): Promise<JWTPayload | null> => {
-  if (!token || token === 'undefined' || token === '[object Object]') {
-    console.log('Invalid token format:', token);
+export const verifyToken = async (
+  token: string
+): Promise<JWTPayload | null> => {
+  if (!token || token === "undefined" || token === "[object Object]") {
     return null;
   }
 
   try {
-    const { payload } = await jwtVerify(token, JWT_SECRET);
-    console.log('Token verified successfully:', payload);
-    
-    // Verify the token has the required fields
-    if (!payload.userId || !payload.role) {
-      console.error('Token missing required fields:', payload);
+    const { payload } = await jwtVerify(token, getJwtSecret());
+
+    if (
+      typeof payload.userId !== "string" ||
+      typeof payload.role !== "string"
+    ) {
       return null;
     }
 
     return {
-      userId: payload.userId as string,
-      role: payload.role as string
+      userId: payload.userId,
+      role: payload.role,
     };
-  } catch (error) {
-    console.error('Token verification error:', error);
+  } catch {
     return null;
   }
 };
 
-export const getTokenFromRequest = (request: NextRequest): string | null => {
-  try {
-    // Try to get token from Authorization header
-    const authHeader = request.headers.get('authorization');
-    if (authHeader?.startsWith('Bearer ')) {
-      const token = authHeader.substring(7);
-      console.log('Found token in Authorization header');
-      if (token && token !== 'undefined' && token !== '[object Object]') {
-        return token;
-      }
-    }
+export const getTokenFromRequest = (
+  request: NextRequest
+): string | null => {
+  const authHeader = request.headers.get("authorization");
 
-    // Try to get token from cookie
-    const token = request.cookies.get('token')?.value;
-    if (token) {
-      console.log('Found token in cookie');
-      if (token !== 'undefined' && token !== '[object Object]') {
-        return token;
-      }
-    }
+  if (authHeader?.startsWith("Bearer ")) {
+    const token = authHeader.substring(7);
 
-    console.log('No valid token found in request');
-    return null;
-  } catch (error) {
-    console.error('Error getting token from request:', error);
-    return null;
+    if (token && token !== "undefined" && token !== "[object Object]") {
+      return token;
+    }
   }
+
+  const cookieToken = request.cookies.get("token")?.value;
+
+  if (
+    cookieToken &&
+    cookieToken !== "undefined" &&
+    cookieToken !== "[object Object]"
+  ) {
+    return cookieToken;
+  }
+
+  return null;
 };
 
 export const isAuthenticated = async (request: NextRequest) => {
   const token = getTokenFromRequest(request);
-  if (!token) return null;
 
-  try {
-    return await verifyToken(token);
-  } catch (error) {
-    console.error('Authentication check failed:', error);
+  if (!token) {
     return null;
   }
+
+  return await verifyToken(token);
 };
 
 export const requireAuth = async (request: NextRequest) => {
   const auth = await isAuthenticated(request);
+
   if (!auth) {
-    throw new Error('Authentication required');
+    throw new Error("Authentication required");
   }
+
   return auth;
 };
 
-export const requireRole = async (request: NextRequest, roles: string[]) => {
+export const requireRole = async (
+  request: NextRequest,
+  roles: string[]
+) => {
   const auth = await requireAuth(request);
+
   if (!roles.includes(auth.role)) {
-    throw new Error('Insufficient permissions');
+    throw new Error("Insufficient permissions");
   }
+
   return auth;
 };

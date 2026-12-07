@@ -28,3 +28,5 @@ README.md
 *.md
 .vscode
 .idea
+.env.k8s
+kubernetes/05-secrets.yaml

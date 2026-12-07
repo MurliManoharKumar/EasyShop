@@ -1,6 +1,5 @@
-"use client";
+﻿"use client";
 
-import { createCookies } from "@/app/actions";
 import { Button } from "@/components/ui/button";
 import {
   Form,
@@ -53,13 +52,10 @@ const SignupForm = ({ setIsOpen }: SignupFormProps) => {
     setIsLoading(true);
 
     try {
-      console.log('Submitting registration form:', values);
       const res = await fetchData.post("/auth/register", values);
-      console.log('Registration response:', res.data);
 
-      if (res.data.token) {
+      if (res.data.user) {
         // First set the cookie
-        await createCookies(res.data.token);
         
         // Then update the auth state
         dispatch(setAuthenticated(true));
@@ -79,7 +75,7 @@ const SignupForm = ({ setIsOpen }: SignupFormProps) => {
         router.push("/");
       }
     } catch (error: any) {
-      console.error('Registration error:', error?.response?.data);
+      console.error("Registration request failed.");
       const errorMessage = error?.response?.data?.error || "Registration failed. Please try again.";
       
       toast({
